@@ -1,0 +1,16 @@
+
+# Ignore Sublime Text project files
+*.sublime-project
+*.sublime-workspace
+*.bak
+BUG*
+PLAN*
+ANSWER*
+src/tmp*
+download*/
+gitignore_backup/
+.pt/
+*__pycache__/
+*egg-info*/
+*.exe
+*.tmp
