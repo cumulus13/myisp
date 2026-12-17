@@ -235,7 +235,7 @@ func writeGNTPBinaryResource(buf *bytes.Buffer, res *gntpResource) {
 	buf.WriteString(fmt.Sprintf("Length: %d\r\n", len(res.Data)))
 	buf.WriteString("\r\n")
 	buf.Write(res.Data)
-	buf.WriteString("\r\n")
+	buf.WriteString("\r\n\r\n")
 }
 
 func (p *GNTPPublisher) Register() error {
@@ -270,8 +270,9 @@ func (p *GNTPPublisher) Publish(title, text string) error {
 	icon := p.loadIcon()
 
 	cleanText := strings.TrimRight(text, "\r\n")
-	normalizedText := strings.ReplaceAll(cleanText, "\r\n", "\n")
-	normalizedText = strings.ReplaceAll(normalizedText, "\n", "\r\n")
+	lfText := strings.ReplaceAll(cleanText, "\r\n", "\n")
+	lfText = strings.ReplaceAll(lfText, "\r", "\n")
+	foldedText := strings.ReplaceAll(lfText, "\n", "\r\n\t")
 
 	var buf bytes.Buffer
 	buf.WriteString("GNTP/1.0 NOTIFY NONE\r\n")
@@ -279,7 +280,7 @@ func (p *GNTPPublisher) Publish(title, text string) error {
 	buf.WriteString(fmt.Sprintf("Notification-Name: %s\r\n", p.EventName))
 	buf.WriteString(fmt.Sprintf("Notification-ID: %s\r\n", randomID()))
 	buf.WriteString(fmt.Sprintf("Notification-Title: %s\r\n", title))
-	buf.WriteString(fmt.Sprintf("Notification-Text: %s\r\n", normalizedText))
+	buf.WriteString(fmt.Sprintf("Notification-Text: %s\r\n", foldedText))
 	buf.WriteString("Notification-Sticky: False\r\n")
 	buf.WriteString("Notification-Priority: 0\r\n")
 	if icon != nil {
@@ -321,9 +322,9 @@ func (p *GNTPPublisher) sendAndCheckOK(payload []byte) error {
 }
 
 // Mirrors: console.print("[white on red]ERROR[/] [#FFFF00]send notification[/]: [white on blue]{e}[/]")
-func printRichError(err error) {
+func printRichError(action string, err error) {
 	errBadge := color.New(color.FgWhite, color.BgRed).Sprint("ERROR")
-	label := fmt.Sprintf("\x1b[38;2;255;255;0m%s\x1b[0m", "send notification")
+	label := fmt.Sprintf("\x1b[38;2;255;255;0m%s\x1b[0m", action)
 	detail := color.New(color.FgWhite, color.BgBlue).Sprint(err.Error())
 	fmt.Printf("%s %s: %s\n", errBadge, label, detail)
 }
@@ -339,15 +340,16 @@ func main() {
 
 	r, err := fetchIPInfo(ipInfoURL)
 	if err != nil {
-		printRichError(err)
+		printRichError("fetch ipinfo", err)
 		return
 	}
 
 	icon := resolveIconPath()
 	p := NewGNTPPublisher(gntpServer, appName, eventName, icon)
 
-	// Ignore register errors just like `try: p.register() except Exception: pass`
-	_ = p.Register()
+	if err := p.Register(); err != nil {
+		printRichError("register notification", err)
+	}
 
 	ipInfo := []FieldEntry{
 		{Key: "IP Address", Value: orNA(r, "ip")},
@@ -373,6 +375,6 @@ func main() {
 	message := messageBuilder.String()
 
 	if err := p.Publish(appName, message); err != nil {
-		printRichError(err)
+		printRichError("send notification", err)
 	}
 }
